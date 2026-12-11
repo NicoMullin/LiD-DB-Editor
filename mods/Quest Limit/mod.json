@@ -2,11 +2,11 @@
   "id": "Quest Limit",
   "name": "Quest Limit",
   "description": "Accept up to {{quests}} quests at once instead of 10. Set it in Configuration.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "author": "KSFA",
   "category": "Quality of life",
   "tags": ["quests", "limit", "game-files"],
-  "game_version": ["5.0.6.0.0 - 1.93"],
+  "game_version": ["5.0.7.0.0 - 1.94"],
   "requires": [],
   "conflicts_with": [],
   "requires_check_off": ["BrgGame.upk"],
@@ -31,8 +31,8 @@
         {
           "name": "Most quests accepted",
           "find": [
-            {"hex": "9bbd0000 00000000"},
-            {"hex": "6a790000 00000000"},
+            {"hex": "e9be0000 00000000"},
+            {"hex": "337a0000 00000000"},
             {"hex": "04000000 00000000"}
           ],
           "write": {"type": "i32", "value": "{{quests}}"}

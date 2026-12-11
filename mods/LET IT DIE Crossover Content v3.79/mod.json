@@ -2,7 +2,7 @@
   "id": "LET IT DIE Crossover Content v3.79",
   "name": "LET IT DIE Crossover Content v3.79",
   "description": "50 decal-pool entries and 32 blueprint quests, with the 287 artwork packages they need. Database changes recorded from the pack's own v3.79 installer; artwork from the pack itself, as refreshed for game 1.92.",
-  "version": "3.79.3",
+  "version": "3.79.4",
   "author": "S3er0i9ng",
   "category": "Game content",
   "tags": [
@@ -18,7 +18,8 @@
     "5.0.4.1.0 - 1.89",
     "5.0.4.4.0 - 1.91",
     "5.0.5.0.0 - 1.92",
-    "5.0.6.0.0 - 1.93"
+    "5.0.6.0.0 - 1.93",
+    "5.0.7.0.0 - 1.94"
   ],
   "requires": [],
   "conflicts_with": [],

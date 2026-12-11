@@ -987,7 +987,12 @@ class Manager:
             marks = {"backup": (0, 25), "undo": (25, 35), "database": (35, 100)}
 
         if take_backup:
-            progress.stage("Backing up your database...", *marks["backup"])
+            try:
+                megabytes = self.db_path.stat().st_size / 1048576
+            except OSError:
+                megabytes = 0
+            size = f" ({megabytes:,.0f} MB)" if megabytes >= 1 else ""
+            progress.stage(f"Backing up your database{size}...", *marks["backup"])
             try:
                 result = backup_module.take_backups(
                     self.db_path, self.paths.backups_dir, self.state.settings.keep_backups
@@ -1007,16 +1012,24 @@ class Manager:
                 return report
 
         if take_backup:
-            progress.stage("Undoing mods that were switched off...", *marks["undo"])
-            self._undo_switched_off_mods()
+            progress.stage("Checking for mods that were switched off or changed...",
+                           *marks["undo"])
+            self._undo_switched_off_mods(progress)
 
         progress.stage("Applying mods to the database...", *marks["database"])
 
+        # Measuring each mod against the clean database is most of this step the
+        # first time in a session, so it gets the first part of the bar and says
+        # which mod it is on.
+        measuring = progress.part(0.0, 0.4, "Working out what each mod changes...")
         deltas = {}
-        for mod in mods:
+        for number, mod in enumerate(mods):
+            measuring.step(number, len(mods),
+                           f"Working out what {mod.name} changes ({number + 1} of {len(mods)})...")
             delta = self.mod_delta(mod)
             if delta is not None:
                 deltas[mod.id] = delta
+        applying = progress.part(0.4, 1.0, "Applying mods to the database...")
 
         # If the database is still the one these mods were applied to, their
         # existing snapshots are the only record of the pre-mod values - a
@@ -1049,7 +1062,7 @@ class Manager:
             deltas=deltas,
             keep_snapshots=keep_snapshots,
             record=True,
-            progress=progress,
+            progress=applying,
             game_root=self.asset_game_root,
         )
         self.last_apply = report
@@ -1114,7 +1127,7 @@ class Manager:
             except OSError as exc:
                 self.log.error(f"could not roll the database back: {exc}")
 
-    def _undo_switched_off_mods(self) -> None:
+    def _undo_switched_off_mods(self, progress: Progress | None = None) -> None:
         """Put back what a mod wrote once it stops being ticked.
 
         Unticking used to mean only "do not apply this next time", so any value
@@ -1173,6 +1186,10 @@ class Manager:
             "Undoing " + ", ".join(stranded) + " - what was applied no longer "
             "matches what is switched on"
         )
+        if progress is not None:
+            names = ", ".join(stranded[:3]) + (f" and {len(stranded) - 3} more"
+                                               if len(stranded) > 3 else "")
+            progress.step(1, 2, f"Taking off what has changed since the last save: {names}...")
         for result in self.revert(stranded, disable=False):
             if not result.ok:
                 self.log.warn(f"{result.mod_id}: could not be undone ({result.error})")

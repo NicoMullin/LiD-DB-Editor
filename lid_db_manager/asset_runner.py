@@ -303,6 +303,100 @@ def _save_manifest(backups_dir: Path, manifest: dict[str, dict]) -> None:
     tmp.replace(path)
 
 
+BUILT_NAME = "built.json"
+# Part of every recipe. Bump it whenever how a package is built changes, so a
+# package built the old way is not taken for what the new way would make.
+BUILD_ENGINE = "one-pass-1"
+
+
+def _load_built(backups_dir: Path) -> dict[str, dict]:
+    """target -> {"recipe", "sha256"} for each package the last save rebuilt.
+
+    Lets a save leave a package alone when nothing that goes into it changed.
+    Only ever a shortcut: anything missing or unreadable means "rebuild".
+    """
+    import json
+
+    path = _store_dir(backups_dir) / BUILT_NAME
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {target: entry for target, entry in data.items()
+            if isinstance(entry, dict) and isinstance(entry.get("recipe"), str)
+            and isinstance(entry.get("sha256"), str)}
+
+
+def _save_built(backups_dir: Path, built: dict[str, dict]) -> None:
+    import json
+
+    store = _store_dir(backups_dir)
+    store.mkdir(parents=True, exist_ok=True)
+    path = store / BUILT_NAME
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(built, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _hash_file(path: Path | None) -> str:
+    if path is None:
+        return "-"
+    try:
+        return sha256_file(path)
+    except OSError:
+        return "missing"
+
+
+def _part_fingerprint(part, target: str) -> str | None:
+    """Everything one part puts into a package, as text - or None if it cannot say.
+
+    A part whose ingredients this cannot list (an executable recording, a test
+    stand-in) gets None, and its package is always rebuilt.
+    """
+    import json
+
+    kind = getattr(part, "type", None)
+    if kind == "tfc_installer" and hasattr(part, "tfc"):
+        tfc = part.tfc
+        name = Path(target).name.lower()
+        return json.dumps({
+            "patch": _hash_file(tfc.patches.get(name)),
+            "mapping": _hash_file(tfc.mapping_file) if tfc.mapping is not None else "-",
+            "local": _hash_file(tfc.local_cache) if tfc.mapping is not None else "-",
+            "installed_as": sorted(getattr(part, "_installed_as", {}).items()),
+        }, sort_keys=True)
+    if kind == "package_bytes" and hasattr(part, "edits"):
+        return json.dumps([[e["find"].hex(), e["follows"].hex(), e["skip"], e["type"], e["value"]]
+                           for e in part.edits])
+    return None
+
+
+def _recipe(patch, mod_id: str, target: str, stock: bytes) -> str | None:
+    """One string for everything that decides what a rebuilt package will be.
+
+    The stock package it starts from, and every part laid on it, in the order
+    they go in. Two saves with the same recipe build the same file, so the
+    second can keep the first's. None when any part cannot say what it adds.
+    """
+    import json
+
+    parts = getattr(patch, "parts", None) or [(patch, mod_id)]
+    prints = []
+    for part, part_mod in parts:
+        printed = _part_fingerprint(part, target)
+        if printed is None:
+            return None
+        prints.append([part_mod, printed])
+    return hashlib.sha256(json.dumps({
+        "engine": BUILD_ENGINE,
+        "target": target,
+        "stock": hashlib.sha256(stock).hexdigest(),
+        "parts": prints,
+    }).encode("utf-8")).hexdigest()
+
+
 def _flatten(target: str) -> str:
     return target.replace("/", "__")
 
@@ -473,7 +567,31 @@ class _Stacked:
     def to_pristine(self, raw: bytes) -> bytes:
         return raw
 
-    def transform_target(self, target: str, stock: bytes) -> bytes:
+    def _one_pass_parts(self, target: str):
+        """The parts as stackbuild takes them, or None if any is not a kind it knows."""
+        out = []
+        for part, mod_id in self.parts:
+            kind = getattr(part, "type", None)
+            if kind == "tfc_installer" and hasattr(part, "tfc"):
+                out.append(("tfc", (part.tfc, dict(getattr(part, "_installed_as", {}))), mod_id))
+            elif kind == "package_bytes" and hasattr(part, "edits") and hasattr(part, "WIDTHS"):
+                out.append(("bytes", (part.edits, part.WIDTHS), mod_id))
+            else:
+                return None
+        return out
+
+    def transform_target(self, target: str, stock: bytes, progress: Progress | None = None) -> bytes:
+        parts = self._one_pass_parts(target)
+        if parts is not None:
+            from .upk import package as P, stackbuild
+
+            report = None
+            if progress is not None:
+                report = lambda text, share: progress.step(round(share * 1000), 1000, text)
+            try:
+                return stackbuild.build(stock, target, parts, report)
+            except P.PackageError:
+                pass    # not a package it can work on in one pass; the old way below
         data = stock
         for part, mod_id in self.parts:
             try:
@@ -754,8 +872,14 @@ def _stage_transforms(
     staging: Path,
     progress: Progress | None = None,
     log=None,
+    memo: dict | None = None,
 ) -> tuple[list[tuple[str, Path, Path]], dict[str, Path]]:
     """Work out each transformed file's new contents, without writing to the game.
+
+    ``memo`` lets an unchanged package be left alone: give it {"recorded": what
+    the last save built (``_load_built``)} and it gains "built" (target ->
+    {"recipe", "sha256"} for every package this run made or kept) and
+    "unchanged" (the targets left exactly as the last save made them).
 
     The change is always computed from the *pristine* file - the ".original"
     kept the first time any mod claimed it, when there is one - so running twice
@@ -778,8 +902,16 @@ def _stage_transforms(
     # then reused - it is 45 MB, and every package rebuilt for the first time
     # asks it the same question.
     exe_entries = _NOT_READ
+    if memo is not None:
+        memo.setdefault("recorded", {})
+        memo.setdefault("built", {})
+        memo.setdefault("unchanged", [])
     for number, (target, (patch, mod_id)) in enumerate(ordered):
-        progress.step(number, len(ordered), f"Rebuilding {Path(target).name}...")
+        name = Path(target).name
+        progress.step(number, len(ordered), f"Rebuilding {name}...")
+        # This package's own share of the bar, so a slow one moves it too.
+        here = progress.part(number / len(ordered), (number + 1) / len(ordered),
+                             f"{name}: getting ready...")
         dest = _resolve_target(game_root, target)
         if not dest.is_file():
             raise OSError(f"{mod_id}: {target} is not in the game folder")
@@ -823,6 +955,8 @@ def _stage_transforms(
         pristine = store / kept if kept else dest
         if not pristine.is_file():
             raise OSError(f"{mod_id}: the saved copy of {target} is missing")
+        if kept:
+            here.step(1, 100, f"{name}: reading the copy kept from before any mod...")
         found = pristine.read_bytes()
         if not kept and callable(getattr(patch, "transform_target", None)):
             # The first time a package is rebuilt, the copy on disk becomes the
@@ -850,14 +984,49 @@ def _stage_transforms(
                 stock_files[target] = rescued
         try:
             stock = patch.to_pristine(found)
-            per_file = getattr(patch, "transform_target", None)
-            produced = per_file(target, stock) if callable(per_file) else patch.transform(stock)
         except Exception as exc:  # the patch says why; the runner just refuses
             raise OSError(f"{mod_id}: {target} was not changed - {exc}") from exc
+        recipe = None
+        if memo is not None:
+            here.step(3, 100, f"{name}: checking whether anything that goes into it changed...")
+            recipe = _recipe(patch, mod_id, target, stock)
+            last = memo["recorded"].get(target)
+            # Only with a kept copy to go back to, and only if the game's file
+            # is still exactly what that save wrote - Steam, another tool or a
+            # restore may have replaced it since.
+            if (recipe is not None and kept and target not in stock_files and last
+                    and last.get("recipe") == recipe and dest.is_file()
+                    and sha256_file(dest) == last.get("sha256")):
+                here.step(100, 100, f"{name}: same mods and settings as your last save - "
+                                    "left as it is")
+                memo["built"][target] = dict(last)
+                memo["unchanged"].append(target)
+                if log:
+                    log.info(f"{name}: nothing that goes into it changed since the last save, "
+                             "so it was left as it is")
+                continue
+        try:
+            per_file = getattr(patch, "transform_target", None)
+            if isinstance(patch, _Stacked):
+                produced = patch.transform_target(
+                    target, stock, progress=here.part(0.05, 0.95, f"{name}: rebuilding..."))
+            elif callable(per_file):
+                here.step(5, 100, f"{name}: adding {mod_id}...")
+                produced = per_file(target, stock)
+            else:
+                here.step(5, 100, f"{name}: adding {mod_id}...")
+                produced = patch.transform(stock)
+        except Exception as exc:  # the patch says why; the runner just refuses
+            raise OSError(f"{mod_id}: {target} was not changed - {exc}") from exc
+        here.step(96, 100, f"{name}: writing the rebuilt file "
+                           f"({len(produced) / 1048576:,.0f} MB)...")
         staged = staging / _flatten(target)
         staged.parent.mkdir(parents=True, exist_ok=True)
         staged.write_bytes(produced)
         plan.append((target, staged, dest))
+        if memo is not None and recipe is not None:
+            memo["built"][target] = {"recipe": recipe,
+                                     "sha256": hashlib.sha256(produced).hexdigest()}
         if stock != found and target not in stock_files:
             # The file on disk already carried the change. Keep the stock form
             # instead, so unticking the mod has something real to go back to.
@@ -1371,11 +1540,13 @@ def apply_asset_patches(
         # Transforms first: they read the pristine file, so they must be worked
         # out before anything this run writes.
         # Rebuilding packages is the slow part; copying files is quick.
+        memo = {"recorded": _load_built(backups_dir)}
         staged_plan, stock_files = _stage_transforms(
             transforms, game_root, store, manifest, rollback_dir / "staged",
             progress.part(0.0, 0.8 if transforms else 0.0, "Rebuilding game packages..."),
-            log=log,
+            log=log, memo=memo,
         )
+        report.skipped += len(memo["unchanged"])
         copying = progress.part(0.8 if transforms else 0.0, 1.0, "Copying game files...")
         for target, source, dest in staged_plan:
             if dest.is_file() and sha256_file(dest) == sha256_file(source):
@@ -1411,12 +1582,18 @@ def apply_asset_patches(
         return report
 
     if not plan:
+        _remember_built(backups_dir, memo, log)
         return report
 
     done: list[tuple[str, Path, bool]] = []  # target, dest, existed_before_this_run
     try:
         for number, (target, source, dest) in enumerate(plan):
-            copying.step(number, len(plan), f"Copying {Path(target).name}...")
+            try:
+                size = f" ({source.stat().st_size / 1048576:,.1f} MB)"
+            except OSError:
+                size = ""
+            copying.step(number, len(plan), f"Copying {Path(target).name}{size} into the game "
+                                            f"({number + 1} of {len(plan)})...")
             existed = dest.is_file()
             # Rollback copy of this run's starting state.
             if existed:
@@ -1466,9 +1643,24 @@ def apply_asset_patches(
         return report
 
     _empty_dir(rollback_dir)
+    _remember_built(backups_dir, memo, log)
     if log:
         log.info(report.summary_line())
     return report
+
+
+def _remember_built(backups_dir: Path, memo: dict, log=None) -> None:
+    """After a save that worked: what each rebuilt package was made from.
+
+    Written whole, so a package no mod rebuilds any more drops out of it. A
+    record that cannot be written costs only speed - the next save rebuilds.
+    """
+    try:
+        _save_built(backups_dir, memo.get("built", {}))
+    except OSError as exc:
+        if log:
+            log.warn(f"could not note which packages were rebuilt ({exc}); "
+                     "the next save will rebuild them")
 
 
 # --------------------------------------------------------------------------

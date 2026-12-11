@@ -1,0 +1,30 @@
+{
+  "id": "Armor and Weapon Skins",
+  "name": "Armor and Weapon Skins",
+  "description": "Every armor skin is unlocked, researched or not, and a new Weapon Skins menu in the Lab, with a tab per weapon type, lets any weapon wear the look of another weapon held the same way.",
+  "version": "0.4.1",
+  "author": "KSFA",
+  "category": "Visuals",
+  "tags": ["armor", "weapons", "skins", "looks", "game-files"],
+  "game_version": ["5.0.7.0.0 - 1.94"],
+  "min_manager_version": "0.12.0",
+  "apply": "diff",
+  "requires": [],
+  "conflicts_with": [],
+  "requires_check_off": ["BrgGame.upk"],
+  "settings": [],
+  "patches": [
+    {
+      "type": "raw_sql",
+      "id": "menu-text",
+      "description": "The Lab's new \"Weapon Skins\" menu entry, its weapon type tabs (the game's own type names), which weapons share a look, and which weapons are the same look as another (listed once)",
+      "sql": "INSERT OR REPLACE INTO master_text (sct, id, snd, lang, txt, type) SELECT sct, 'TXT_WSKN', snd, lang, 'Weapon Skins', type FROM master_text WHERE sct = 'SHOP' AND id = 'TXT_SKIN'; DELETE FROM master_text WHERE sct = 'SHOP' AND id GLOB 'TXT_WSKN_*'; WITH fam AS ( SELECT substr(p.id, 1, 12) AS f, MIN(a.subtype) AS tid, MIN(p.name) AS pname FROM master_part AS p JOIN master_ptarm AS a ON a.id = p.id WHERE p.id GLOB 'PT_ARM_WP*' AND EXISTS (SELECT 1 FROM master_part_asset AS pa WHERE pa.id = p.id) GROUP BY substr(p.id, 1, 12)), lay AS ( SELECT fam.f, fam.tid, fam.pname, t.cmn_anm || '|' || t.hand_anm || '|' || t.aim_anm || '|' || t.grip || '|' || ( SELECT GROUP_CONCAT(k, '|') FROM ( SELECT DISTINCT a.type || '@' || a.skt AS k FROM master_part AS p2 JOIN master_part_asset AS pa ON pa.id = p2.id JOIN master_asset AS a ON a.id = pa.asset WHERE substr(p2.id, 1, 12) = fam.f AND a.type <> 'ASSETTP_PRJTL' ORDER BY k)) AS look FROM fam JOIN master_ptarm_type AS t ON t.id = fam.tid), grp AS (SELECT look, 'LID_WSKN_' || MIN(tid) AS gkey, GROUP_CONCAT(f) AS fams FROM lay GROUP BY look), w AS ( SELECT ROW_NUMBER() OVER (ORDER BY t.id) AS n, t.id AS tid, substr(t.name, 1, instr(t.name, '.') - 1) AS nsct, substr(t.name, instr(t.name, '.') + 1) AS nid, (SELECT substr(MIN(l.pname), 1, instr(MIN(l.pname), '.') - 1) FROM lay AS l WHERE l.tid = t.id) AS psct, (SELECT substr(MIN(l.pname), instr(MIN(l.pname), '.') + 1) FROM lay AS l WHERE l.tid = t.id) AS pid, (SELECT g.fams FROM grp AS g WHERE g.look = (SELECT MIN(l.look) FROM lay AS l WHERE l.tid = t.id)) AS fams FROM master_ptarm_type AS t WHERE t.id IN (SELECT tid FROM fam)), wl AS ( SELECT p.id, ( SELECT GROUP_CONCAT(x.asset, '|') FROM ( SELECT pa.asset FROM master_part_asset AS pa WHERE pa.id = p.id ORDER BY pa.asset) AS x) AS lk, EXISTS (SELECT 1 FROM master_text AS t WHERE t.sct || '.' || t.id = p.name AND t.lang = 'int') AS named FROM master_part AS p WHERE p.id GLOB 'PT_ARM_WP*' AND EXISTS (SELECT 1 FROM master_part_asset AS pa WHERE pa.id = p.id)), keep AS (SELECT lk, COALESCE(MIN(CASE WHEN named THEN id END), MIN(id)) AS id FROM wl GROUP BY lk), s AS (SELECT snd, lang, type FROM master_text WHERE sct = 'SHOP' AND id = 'TXT_SKIN') INSERT INTO master_text (sct, id, snd, lang, txt, type) SELECT 'SHOP', 'TXT_WSKN_N', s.snd, s.lang, (SELECT COUNT(*) FROM w), s.type FROM s UNION ALL SELECT 'SHOP', 'TXT_WSKN_T0', s.snd, s.lang, COALESCE((SELECT m.txt FROM master_text AS m WHERE m.sct = 'TUB' AND m.id = 'TXT_COMMON_ALL' AND m.lang = s.lang), 'All'), s.type FROM s UNION ALL SELECT 'SHOP', 'TXT_WSKN_T' || w.n, s.snd, s.lang, COALESCE( (SELECT m.txt FROM master_text AS m WHERE m.sct = w.nsct AND m.id = w.nid AND m.lang = s.lang), (SELECT m.txt FROM master_text AS m WHERE m.sct = w.nsct AND m.id = w.nid AND m.lang = 'int'), (SELECT m.txt FROM master_text AS m WHERE m.sct = w.psct AND m.id = w.pid AND m.lang = s.lang), (SELECT m.txt FROM master_text AS m WHERE m.sct = w.psct AND m.id = w.pid AND m.lang = 'int'), w.tid), s.type FROM w, s UNION ALL SELECT 'SHOP', 'TXT_WSKN_P' || w.n, s.snd, s.lang, w.tid, s.type FROM w, s UNION ALL SELECT 'SHOP', 'TXT_WSKN_F' || w.n, s.snd, s.lang, w.fams, s.type FROM w, s UNION ALL SELECT 'SHOP', 'TXT_WSKN_I_' || w.tid, s.snd, s.lang, w.n, s.type FROM w, s UNION ALL SELECT 'SHOP', 'TXT_WSKN_G_' || l.f, s.snd, s.lang, 'LID_WSKN_' || l.tid, s.type FROM lay AS l, s UNION ALL SELECT 'SHOP', 'TXT_WSKN_X', s.snd, s.lang, ',' || COALESCE((SELECT GROUP_CONCAT(wl.id, ',') FROM wl WHERE wl.id NOT IN (SELECT keep.id FROM keep)), '') || ',', s.type FROM s;"
+    },
+    {
+      "type": "tfc_installer",
+      "id": "skin-menus",
+      "source": "tfc",
+      "description": "Skin lists from every part, the Weapon Skins menu, and weapon skins drawn in your hands (BrgGame.upk)"
+    }
+  ]
+}

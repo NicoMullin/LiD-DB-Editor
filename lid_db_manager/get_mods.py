@@ -156,6 +156,15 @@ CATALOG: tuple[Offer, ...] = (
           "the Rewards Box Triangle sends a present to the Storage Box, L1 sends everything there "
           "and R1 takes everything.",
           mods=("Better Dustin5",), plugin="lid-betterdustin5.dll"),
+    Offer("route", "Route Guide", "LiD-Route-Guide",
+          "Pick where you want to go on the game's tower map (F10) and it leads you there: which "
+          "escalator of your area to take, in its own colour, how far and which way, and where every "
+          "escalator here goes.",
+          mods=("Route Guide",), plugin="lid-route.dll"),
+    Offer("towerlayout", "Tower Layout", "LiD-Tower-Layout",
+          "Choose the Tower of Barbs layout every day uses - the Four Forcemen floors every day, or any "
+          "other - and change it in the game with F7.",
+          mods=("Tower Layout",), plugin="lid-towerlayout.dll"),
 )
 
 

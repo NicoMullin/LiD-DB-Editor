@@ -430,6 +430,7 @@ class ShippedModTests(unittest.TestCase):
         "Quest Limit",
         "Faster Floor Results",
         "Skip Intro",
+        "Skip Raid Report",
         "Mushroom Timers",
         "Tengoku Blueprints",
         "Online Research Costs",
@@ -438,6 +439,8 @@ class ShippedModTests(unittest.TestCase):
         "bag-size",
         "Animation Speed",
         "fighter-bonus",
+        "Armor and Weapon Skins",
+        "Unbreakable Gear",
     }
 
     # By S3er0i9ng, shipped with their permission. Named exactly as a drop of
@@ -454,7 +457,9 @@ class ShippedModTests(unittest.TestCase):
                                "Golden Beasts", "Bloodnium Multiplier",
                                "Mushroom Timers", "Tengoku Blueprints",
                                "Online Research Costs", "Tengoku Enjoyer", "Pre-Nerf Gear",
-                               "bag-size", "Animation Speed", "fighter-bonus"}
+                               "bag-size", "Animation Speed", "fighter-bonus",
+                               "Armor and Weapon Skins",
+                               "Unbreakable Gear"}
     VANILLA_DB = PROJECT_ROOT / "LiD Vanilla DB" / "5.0.4.0" / "masters.db"
 
     # Pairs that are the same change at two strengths. They are meant to
@@ -586,7 +591,7 @@ class ShippedModTests(unittest.TestCase):
             m for m in self._real_mods()
             if any(s.unit.lower() == "x" for s in m.settings) and m.id != "Events and Seasons"
         ]
-        self.assertEqual(len(multipliers), 8)
+        self.assertEqual(len(multipliers), 9)
         for mod in multipliers:
             with self.subTest(mod=mod.id):
                 self.assertEqual(mod.apply_mode, APPLY_DIFF)

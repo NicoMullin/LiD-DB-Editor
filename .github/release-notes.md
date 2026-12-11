@@ -43,6 +43,48 @@ compares it with a clean copy of the same game build, says which mods it can
 already see in there, and offers to take them over. The moment you pick a
 database it also keeps a permanent `masters.db.original` copy.
 
+### What's new in Beta V0.14.0
+
+**Works with game 1.94.** The update of 1 December changed BrgGame.upk again,
+so the mods that change it stopped with "the package has 12287 imports but the
+patch was made against one with 12291", and nothing was applied. The ones that
+come with the manager are rebuilt for 1.94: Quest Limit 0.1.3, Skip Intro 0.1.3,
+Skip Raid Report 0.1.2, Animation Speed 0.1.2, Vending Machine 0.4.3, Instant
+Drops 1.2.2, Crossover Content 3.79.4 and Colored PlayStation Buttons 1.5.2.
+Death Metals, Stew Multi Pull, Timers, Better Dustin5 and Fighter Class Passives
+have new releases in **Get mods**. Switched on already? Update them, then
+**Save Mod List**.
+
+**Saving is much faster.** Every mod that changes BrgGame.upk used to unpack
+the whole package, make its change and pack it up again before the next one
+could start. Now the package is opened once, every mod's change goes in, and
+it is packed once. With fifteen changes to BrgGame.upk, rebuilding it went from
+about a minute to about six seconds, and a long list of byte changes from
+several minutes to seconds. The game sees exactly the same package as before. The file is
+also smaller: mods that change a few bytes no longer leave a spare copy of the
+part they changed behind, so a long mod list no longer grows BrgGame.upk to
+several hundred MB.
+
+**A save that changes nothing in a game package leaves it alone.** Change a
+database mod, or nothing at all, and BrgGame.upk is not rebuilt: the manager
+remembers what went into it, and checks the file in the game is still the one
+it wrote. A changed setting, a mod update, Steam's **Verify integrity of game
+files** or a game update all rebuild it as before.
+
+**The progress window says what is happening.** Each step names what it is
+working on - which mod it is measuring or applying, which mod is going into
+BrgGame.upk, how big the file being copied is - and a clock counts the time so
+far, so a long step never looks frozen.
+
+**New in the download:** Armor and Weapon Skins, Unbreakable Gear and Skip Raid
+Report now come with the manager.
+
+**New in Get mods:** **Route Guide** - pick where you want to go on the game's
+tower map (F10) and it shows which escalator leads there - and **Tower Layout** -
+choose the Tower of Barbs layout every day uses (the Four Forcemen floors every
+day, if you like), and change it in the game with F7. With the LiD HUD plugin
+(0.13.0), the HUD's layout mode (F8) places both of their lines too.
+
 ### What's new in Beta V0.13.7
 
 **Works with game 1.93.** The game update of 16 November changed BrgGame.upk

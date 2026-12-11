@@ -2,7 +2,7 @@
   "id": "Animation Speed",
   "name": "Animation Speed",
   "description": "Your fighter eats, kicks chests open, picks things up, puts on gear, catches animals, grills food and whacks vending machines faster. Each one has its own speed. Set it in Configuration.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "author": "KSFA",
   "category": "Quality of life",
   "tags": [
@@ -12,7 +12,7 @@
     "chests",
     "game-files"
   ],
-  "game_version": ["5.0.6.0.0 - 1.93"],
+  "game_version": ["5.0.7.0.0 - 1.94"],
   "apply": "diff",
   "requires": [],
   "conflicts_with": [],

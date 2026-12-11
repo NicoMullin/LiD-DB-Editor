@@ -209,9 +209,10 @@ class ThePatches(unittest.TestCase):
         # the same code rebuilt for game 1.92, whose new names moved every number
         # (2b49bd3f...9441); 0.7.0 adds the pity pick and the pity line (ae9ed851...ab96);
         # 0.7.1 is 0.7.0 rebuilt for game 1.93, whose new names moved every number again
+        # (39b8c993...7b92); 0.7.2 is the same code rebuilt for game 1.94, which moved them once more
         import hashlib
         self.assertEqual(hashlib.sha256(PATCHES[10].read_bytes()).hexdigest(),
-                         "39b8c9938b9877ef2d00283f234cd62eb5869ea52bc888e428d3a3b0ca337b92")
+                         "1ee356ea7213163f8e46dc1a797f0283bc165c4feb8e5c87663237b79af0c7be")
 
     def test_triangle_in_check_lineup_picks_the_pity_decal(self) -> None:
         for n, functions, refs in self.each():

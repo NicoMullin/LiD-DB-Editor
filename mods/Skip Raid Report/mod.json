@@ -1,0 +1,49 @@
+{
+  "id": "Skip Raid Report",
+  "name": "Skip Raid Report",
+  "description": "When your Waiting Room was raided while you were out, the game no longer stops you on the way back with the raid insurance report that has to be clicked away. The raid itself, what was taken and what your insurance paid back are all unchanged - only the report screen is skipped.",
+  "version": "0.1.2",
+  "author": "KSFA",
+  "category": "Quality of life",
+  "tags": [
+    "raid",
+    "waiting-room",
+    "insurance",
+    "report",
+    "game-files"
+  ],
+  "game_version": ["5.0.7.0.0 - 1.94"],
+  "requires": [],
+  "conflicts_with": [],
+  "requires_check_off": [
+    "BrgGame.upk"
+  ],
+  "patches": [
+    {
+      "type": "package_bytes",
+      "id": "report",
+      "description": "The Waiting Room's raid insurance report step takes its own 'nothing to show' way out every time",
+      "target": "BrgGame/CookedPCConsole/BrgGame.upk",
+      "edits": [
+        {
+          "name": "BrgSeqAct_ShowRaidInsuranceResult.Activated: 'was raided' (mAssaulted == 0) test becomes always true (>= 0)",
+          "find": [
+            {
+              "hex": "2d3557fdffff25daffff000110250156feffff2807da0184"
+            }
+          ],
+          "follows": [
+            {
+              "hex": "35e5f4ffff9ee1ffff010019192ec474"
+            }
+          ],
+          "skip": 0,
+          "write": {
+            "type": "u8",
+            "value": 153
+          }
+        }
+      ]
+    }
+  ]
+}

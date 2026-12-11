@@ -76,6 +76,9 @@ class ResearchRules:
     research: dict = field(default_factory=dict)    # ptid -> (is_initial, is_open)
     attack: dict = field(default_factory=dict)      # ptid -> SLASH / SHOOT / HIT
     rates: dict = field(default_factory=dict)       # stamp type -> rate
+    # Armor and Weapon Skins is on (its menu text is in the database): every
+    # armor skin is unlocked whatever the research, so none is taken off.
+    skins_free: bool = False
 
     @classmethod
     def read(cls, db_path: Path | str | None, catalog: Catalog | None = None) -> "ResearchRules":
@@ -101,6 +104,12 @@ class ResearchRules:
                         read(row)
                 except (sqlite3.Error, TypeError, ValueError):
                     pass
+            try:
+                rules.skins_free = con.execute(
+                    "SELECT 1 FROM master_text WHERE sct = 'SHOP' AND id = 'TXT_WSKN' LIMIT 1"
+                ).fetchone() is not None
+            except sqlite3.Error:
+                pass
         finally:
             con.close()
         return rules
@@ -505,7 +514,7 @@ def skin_unlocked(rules: ResearchRules, ptid: str, levels: dict) -> bool:
 
 def _check_skins(save: SaveDocument, rules: ResearchRules, before: dict, after: dict) -> None:
     worn = save.doc["soul"].get("armorskin")
-    if not isinstance(worn, list):
+    if not isinstance(worn, list) or rules.skins_free:
         return
     for skin in list(worn):
         ptid = str((skin or {}).get("ptid") or "") if isinstance(skin, dict) else ""
@@ -516,6 +525,8 @@ def _check_skins(save: SaveDocument, rules: ResearchRules, before: dict, after: 
 
 def skins_lost(save: SaveDocument, rules: ResearchRules, changes: dict[str, int]) -> list[str]:
     """Armor Skins worn now that ``changes`` would take off."""
+    if rules.skins_free:
+        return []
     worn = save.doc["soul"].get("armorskin")
     before = tops(save)
     after = {**before, **changes}

@@ -211,6 +211,7 @@ def apply_mods(
     ordered = list(mods)  # already in load order
 
     if not skip_validation:
+        progress.step(0, 1, f"Checking {len(ordered)} mod(s) against your database...")
         report.validation = validate(db_path, ordered, installed_ids, game_root)
         for warning in _validation_warnings(report.validation):
             log.warn(warning)
@@ -250,7 +251,8 @@ def apply_mods(
 
         try:
             for number, mod in enumerate(ordered):
-                progress.step(number, len(ordered), f"Applying {mod.name} to the database...")
+                progress.step(number, len(ordered),
+                              f"Applying {mod.name} to the database ({number + 1} of {len(ordered)})...")
                 result = ModApplyResult(mod_id=mod.id, tables=sorted(mod.tables()))
 
                 # A delta says exactly which rows change, so raw SQL no
@@ -295,6 +297,7 @@ def apply_mods(
                     log.warn(f"{mod.id}: {warning}")
                 log.info(f"{mod.id}: {result.rows_changed} row(s) changed")
 
+            progress.step(len(ordered), len(ordered), "Saving the changes to the database...")
             if record:
                 db_record.write(
                     con,
@@ -322,6 +325,7 @@ def apply_mods(
         con.close()
 
     # Only once the transaction is committed do the snapshots become the truth.
+    progress.step(len(ordered), len(ordered), "Writing the undo records for each mod...")
     for captured in pending_snapshots:
         # Re-applying a mod that is already on this database would capture the
         # state it produced, and reverting would then restore the modded values

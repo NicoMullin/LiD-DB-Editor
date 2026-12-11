@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl
@@ -986,19 +987,37 @@ class MainWindow(QMainWindow):
         dialog.setMinimumWidth(460)
         if determinate:
             dialog.setValue(0)
+        self._progress = dialog
+        self._progress_text = message
+        self._progress_started = time.monotonic()
+        # Counts the time up once a second, so a long step - rebuilding a large
+        # package - still shows the manager is working. Parented to the dialog,
+        # so it goes when the dialog does (never QTimer.singleShot here).
+        clock = QTimer(dialog)
+        clock.timeout.connect(self._refresh_progress_label)
+        clock.start(1000)
+        self._refresh_progress_label()
         dialog.show()
         QApplication.processEvents()  # paint it before the work starts
-        self._progress = dialog
 
     def _on_progress(self, text: str, value: int) -> None:
         progress = getattr(self, "_progress", None)
         if progress is None:
             return
-        progress.setLabelText(
-            f"{text}\n\nPlease don't close the manager or start the game until this "
-            "finishes."
-        )
+        self._progress_text = text
+        self._refresh_progress_label()
         progress.setValue(value)
+
+    def _refresh_progress_label(self) -> None:
+        progress = getattr(self, "_progress", None)
+        if progress is None:
+            return
+        seconds = int(time.monotonic() - getattr(self, "_progress_started", time.monotonic()))
+        progress.setLabelText(
+            f"{getattr(self, '_progress_text', '')}\n\n"
+            f"Time so far: {seconds // 60}:{seconds % 60:02d}\n\n"
+            "Please don't close the manager or start the game until this finishes."
+        )
 
     def _close_progress(self) -> None:
         progress = getattr(self, "_progress", None)
