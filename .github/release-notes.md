@@ -43,6 +43,28 @@ compares it with a clean copy of the same game build, says which mods it can
 already see in there, and offers to take them over. The moment you pick a
 database it also keeps a permanent `masters.db.original` copy.
 
+### What's new in Beta V0.14.1
+
+**Works with game 1.95.** The game update of 14 December changed BrgGame.upk
+again, so every mod that changes it stopped with "the package has 79184 names
+but the patch was made against one with 79177", and nothing was applied. All of
+them are rebuilt for 1.95. Nothing else in the program changed.
+
+**Coming with the manager:** Quest Limit 0.1.4, Skip Intro 0.1.4, Animation
+Speed 0.1.3, Armor and Weapon Skins 0.4.2, Unbreakable Gear 0.1.2, Vending
+Machine 0.4.4, Crossover Content 3.79.5 (the same 45 game files refreshed again)
+and Colored PlayStation Buttons 1.5.3 (rebuilt on the game's own 1.95 file).
+Skip Raid Report 0.1.3 and Instant Drops 1.2.3 needed no change and are marked
+for 1.95.
+
+**In Get mods:** Death Metals 0.7.1, Stew Multi Pull 0.7.3, Timers 0.3.6,
+Better Dustin5 0.1.3 and Fighter Class Passives 0.2.7.
+
+**Updating from inside the manager?** It brings the program only, so open
+**Get mods**, update the mods above (the **Mods** tab has the ones that come
+with the manager), then click **Save Mod List**. Mods that only change the
+database were not affected by 1.95 and need nothing.
+
 ### What's new in Beta V0.14.0
 
 **Works with game 1.94.** The update of 1 December changed BrgGame.upk again,
