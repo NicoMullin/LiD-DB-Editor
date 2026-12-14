@@ -2,7 +2,7 @@
   "id": "Skip Intro",
   "name": "Skip Intro",
   "description": "Straight to the title screen: the logo videos and the GungHo, Supertrick and Unreal logo screens at start-up are skipped.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "author": "KSFA",
   "category": "Quality of life",
   "tags": [
@@ -12,7 +12,7 @@
     "movies",
     "game-files"
   ],
-  "game_version": ["5.0.7.0.0 - 1.94"],
+  "game_version": ["5.0.8.0.0 - 1.95"],
   "requires": [],
   "conflicts_with": [],
   "requires_check_off": [
@@ -36,117 +36,117 @@
           "name": "GungHo logo: fade in",
           "find": [
             {
-              "hex": "bc7c02004a4a4a4a4a4a4a1612205ffcffff290000000000001b0f78000000"
+              "hex": "c37c02004a4a4a4a4a4a4a1612205ffcffff290000000000001b1478000000"
             }
           ],
           "skip": 22,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "GungHo logo: time on screen",
           "find": [
             {
-              "hex": "032d016fa30000142d016fa30000280f010449010000"
+              "hex": "032d016fa30000142d016fa30000280f010b49010000"
             }
           ],
           "skip": 0,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "GungHo logo: fade out",
           "find": [
             {
-              "hex": "042d016fa30000142d016fa300002812205ffcffff290000000000001b0f78"
+              "hex": "042d016fa30000142d016fa300002812205ffcffff290000000000001b1478"
             }
           ],
           "skip": 25,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "Supertrick logo: fade in",
           "find": [
             {
-              "hex": "bb7c02004a4a4a4a4a4a4a1612205ffcffff290000000000001b0f78000000"
+              "hex": "c27c02004a4a4a4a4a4a4a1612205ffcffff290000000000001b1478000000"
             }
           ],
           "skip": 22,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "Supertrick logo: time on screen",
           "find": [
             {
-              "hex": "052d016fa30000142d016fa30000280f010449010000"
+              "hex": "052d016fa30000142d016fa30000280f010b49010000"
             }
           ],
           "skip": 0,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "Supertrick logo: fade out",
           "find": [
             {
-              "hex": "062d016fa30000142d016fa300002812205ffcffff290000000000001b0f78"
+              "hex": "062d016fa30000142d016fa300002812205ffcffff290000000000001b1478"
             }
           ],
           "skip": 25,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "Unreal logo: fade in",
           "find": [
             {
-              "hex": "bd7c02004a4a4a4a4a4a4a1612205ffcffff290000000000001b0f78000000"
+              "hex": "c47c02004a4a4a4a4a4a4a1612205ffcffff290000000000001b1478000000"
             }
           ],
           "skip": 22,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "Unreal logo: time on screen",
           "find": [
             {
-              "hex": "072d016fa30000142d016fa30000280f010449010000"
+              "hex": "072d016fa30000142d016fa30000280f010b49010000"
             }
           ],
           "skip": 0,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         },
         {
           "name": "Unreal logo: fade out",
           "find": [
             {
-              "hex": "082d016fa30000142d016fa300002812205ffcffff290000000000001b0f78"
+              "hex": "082d016fa30000142d016fa300002812205ffcffff290000000000001b1478"
             }
           ],
           "skip": 25,
           "write": {
             "type": "u8",
-            "value": 21
+            "value": 28
           }
         }
       ]

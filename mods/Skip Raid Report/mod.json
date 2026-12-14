@@ -2,7 +2,7 @@
   "id": "Skip Raid Report",
   "name": "Skip Raid Report",
   "description": "When your Waiting Room was raided while you were out, the game no longer stops you on the way back with the raid insurance report that has to be clicked away. The raid itself, what was taken and what your insurance paid back are all unchanged - only the report screen is skipped.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "author": "KSFA",
   "category": "Quality of life",
   "tags": [
@@ -12,7 +12,7 @@
     "report",
     "game-files"
   ],
-  "game_version": ["5.0.7.0.0 - 1.94"],
+  "game_version": ["5.0.7.0.0 - 1.94", "5.0.8.0.0 - 1.95"],
   "requires": [],
   "conflicts_with": [],
   "requires_check_off": [
