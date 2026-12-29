@@ -182,6 +182,20 @@ class MainWindow(QMainWindow):
         )
         self.auto_check_off_box.toggled.connect(self._on_auto_check_off_toggled)
 
+        self.fix_decals_box = QCheckBox("Fix decal numbers")
+        self.fix_decals_box.setToolTip(
+            "When two ticked mods give decals the same number - two decal packs "
+            "both starting at list number 330, say - move the later pack's "
+            "decals to free numbers when you save, so every decal shows up.\n\n"
+            "On by default. Only the number changes: it is a decal's place in "
+            "the list and the \"No.\" next to it. Your saves keep decals by "
+            "name, so nothing you own is touched. The mod list says beforehand "
+            "which decals will move and where, and the log lists every move.\n\n"
+            "Untick it to leave the numbers as the mods give them."
+        )
+        self.fix_decals_box.setChecked(self.manager.state.settings.fix_decal_numbers)
+        self.fix_decals_box.toggled.connect(self._on_fix_decals_toggled)
+
         self.reapply_button = QPushButton("Re-apply All")
         self.reapply_button.clicked.connect(self.reapply_all)
 
@@ -210,6 +224,7 @@ class MainWindow(QMainWindow):
         bottom.addWidget(self.watchdog_box)
         bottom.addWidget(self.auto_box)
         bottom.addWidget(self.auto_check_off_box)
+        bottom.addWidget(self.fix_decals_box)
         bottom.addWidget(self.reapply_button)
 
         self.header = QWidget()
@@ -2053,6 +2068,12 @@ class MainWindow(QMainWindow):
         self.manager.log.info(
             f"Auto hash patch {'on' if enabled else 'off'}"
         )
+
+    def _on_fix_decals_toggled(self, enabled: bool) -> None:
+        self.manager.state.settings.fix_decal_numbers = enabled
+        self.manager.state.save()
+        self.manager.log.info(f"Fix decal numbers {'on' if enabled else 'off'}")
+        self.refresh()  # the mod list's note says what a save will do
 
     # -- watchdog ----------------------------------------------------------
 

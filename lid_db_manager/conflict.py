@@ -7,6 +7,8 @@
     two mods copying the same game file                     -> serious
     two mods changing the same object inside a package      -> serious
     two mods changing different objects in one package      -> no conflict
+    two mods' decals on the same decal number                -> warning (manager.conflicts;
+                                                                moved on save, decal_numbers)
 
 **Only the same box counts.** One mod changing a weapon's damage and another
 changing the same weapon's durability is not a conflict - same row, different
@@ -44,6 +46,10 @@ KIND_OBJECT = "object"
 # so ticking both is harmless but pointless - said once, instead of as a clash
 # for every box they share.
 KIND_COVERED = "covered"
+# Two mods' decals on the same decal number (decal_numbers). Not two writes to
+# one cell - different rows - so the cell analysis never sees it; the manager
+# adds these, with the whole sentence in ``detail``.
+KIND_DECAL_NUMBER = "decal-number"
 
 # How bad a clash is. Every clash found here is SERIOUS by now: the same cells,
 # or the same file, written by both mods, so one mod's values are provably lost.
@@ -64,6 +70,8 @@ class Conflict:
     severity: str = WARNING
 
     def message(self) -> str:
+        if self.kind == KIND_DECAL_NUMBER:
+            return self.detail
         if self.kind == KIND_COVERED:
             # first is the mod that is covered, second the one that covers it
             return (f"{self.second} already does what {self.first} does, "

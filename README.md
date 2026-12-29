@@ -940,6 +940,7 @@ its own GitHub page, where GitHub builds and tests every release:
 | Vending Machine add-on | [LiD-Vending-Machine](https://github.com/NicoMullin/LiD-Vending-Machine)               | For the Vending Machine mod: a few goods picked a day and blueprints a week, as online    |
 | Daily Quests           | [LiD-Daily-Quests](https://github.com/NicoMullin/LiD-Daily-Quests)                     | The online event quests back: a few random ones a day, paying DM and an unearnable decal  |
 | Better Dustin5         | [LiD-Better-Dustin5](https://github.com/NicoMullin/LiD-Better-Dustin5)                 | Free Dustin5s with no 5-item limit, no waiting, Rewards Box to Storage Box, take-all      |
+| Freezer Army           | [LiD-Freezer-Army](https://github.com/NicoMullin/LiD-Freezer-Army)                     | Freezer Expeditions to any floor you have found, Tengoku and the NEO routes too           |
 
 **Get mods...** (top right, or Mods > Get mods...), on its **Mods with a plugin**
 tab, lists them, shows which you have, and gets one with a click:
@@ -1703,6 +1704,33 @@ them changing the **same object** inside it, or the same texture, gets a red
 dot. A mod that copies in a whole replacement package is different: it cannot
 be merged with anything, so it still conflicts with every other mod on that
 file.
+
+### Two decal packs on the same numbers
+
+Every decal has a number, its place in the game's decal list and the "No." shown
+next to it, and the game only shows one decal per number. Two packs can easily
+pick the same ones. An earlier version of Kaos' Decals and the Crossover pack
+both started at list number 330, so some decals came out wrong until Kaos' Decals
+changed its numbers.
+
+The manager now notices this. When two ticked mods give decals the same number,
+or a mod reuses a number the game's own decals have, the mod list shows a yellow
+dot saying which numbers are shared and where the later decals will go. For
+example:
+
+> My Decal Pack and LET IT DIE Crossover Content v3.79 both use decal list
+> numbers 330-341 - when you save, the 12 decals from My Decal Pack move to
+> 367-378
+
+When you save, those decals are moved to the next free numbers, in their own
+order, and the log lists every move. The game's own decals always keep their
+numbers, and so does whichever added decal got there first. Only the number
+changes. Your saves keep decals by name, so nothing you own is touched, and the
+pictures are found by name too.
+
+It is the **Fix decal numbers** box at the bottom of the window, on by default.
+Untick it to leave the numbers as the mods give them. The note then tells you
+which numbers are shared instead.
 
 ## Load order
 

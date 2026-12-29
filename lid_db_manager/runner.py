@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from .asset_runner import AssetApplyReport
 
 from . import db_record
+from . import decal_numbers
 from . import snapshot as snapshot_module
 from .errors import ApplyError, RevertError, ValidationError
 from .mod import APPLY_DIFF, Mod
@@ -60,6 +61,9 @@ class ApplyReport:
     # Set by the manager after the DB transaction commits, when any enabled mod
     # copies game files. None means no asset mod was involved.
     asset_report: "AssetApplyReport | None" = None
+    # Decals moved to a free number because two of them shared one
+    # (decal_numbers.fix). Empty when nothing shared, or the fix was off.
+    decal_moves: list = field(default_factory=list)
 
     @property
     def rows_changed(self) -> int:
@@ -81,6 +85,10 @@ class ApplyReport:
         )
         if self.asset_report is not None and self.asset_report.did_something():
             line += f" ({self.asset_report.summary_line()})"
+        if self.decal_moves:
+            moved = len({move.decal for move in self.decal_moves})
+            line += (f"; moved {moved} decal(s) that shared a number with another "
+                     f"to a free one (see the log)")
         return line
 
 
@@ -195,12 +203,18 @@ def apply_mods(
     record: bool = False,
     progress: Progress | None = None,
     game_root: Path | None = None,
+    decal_vanilla: "decal_numbers.Vanilla | None" = None,
 ) -> ApplyReport:
     """Validate, snapshot and apply every mod in ``mods`` as one transaction.
 
     With ``record``, the manager's note inside the database (db_record) is
     rewritten to list exactly ``mods`` in the same transaction - only right
     when ``mods`` is the whole of what the database is meant to hold.
+
+    With ``decal_vanilla`` (the clean database's decal numbers), decals that
+    end up sharing a number are moved to free ones once every mod is in, in
+    the same transaction - see decal_numbers. Only when a mod writes
+    master_skill: the player's own edits are never renumbered on their own.
     """
     log = log or SessionLog()
     progress = ensure_progress(progress)
@@ -296,6 +310,16 @@ def apply_mods(
                 for warning in result.warnings:
                     log.warn(f"{mod.id}: {warning}")
                 log.info(f"{mod.id}: {result.rows_changed} row(s) changed")
+
+            if decal_vanilla is not None and any(
+                decal_numbers.TABLE in mod.tables() for mod in ordered
+            ):
+                report.decal_moves = decal_numbers.fix(con, decal_vanilla)
+                for move in report.decal_moves:
+                    log.info(
+                        f"{move.decal}: {decal_numbers.LABELS[move.column]} {move.old} is "
+                        f"used by another decal too - moved to {move.new}"
+                    )
 
             progress.step(len(ordered), len(ordered), "Saving the changes to the database...")
             if record:

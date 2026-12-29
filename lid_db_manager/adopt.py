@@ -208,11 +208,14 @@ def match_mod(mod_id: str, name: str, mod_delta: DbDelta, theirs: DbDelta) -> Mo
                 match.cells += 1
                 if column in theirs_here and theirs_here[column] == value:
                     match.present += 1
+        renumbered = _renumbered_columns(table_delta)
         for row in table_delta.inserts:
             key = dbdiff.insert_key(table_delta, row)
             match.inserts += 1
             if key is not None:
-                if their_inserts.get((table_delta.table, key)) == row:
+                there = their_inserts.get((table_delta.table, key))
+                if there == row or (there is not None and renumbered and _same_but(
+                        there, row, renumbered)):
                     match.inserts_present += 1
                 continue
             # No key to match on: found if the same row is there by value. The
@@ -223,6 +226,27 @@ def match_mod(mod_id: str, name: str, mod_delta: DbDelta, theirs: DbDelta) -> Mo
                 available[tuple(row)] -= 1
                 match.inserts_present += 1
     return match
+
+
+def _renumbered_columns(table_delta: TableDelta) -> list[int]:
+    """Where the decal numbers sit in this table's rows, if it is master_skill.
+
+    A save moves a decal that shares a number to a free one (decal_numbers),
+    so a decal a mod added can be in the database with a different number than
+    the mod gives it - and is still that mod's decal.
+    """
+    from . import decal_numbers
+
+    if table_delta.table != decal_numbers.TABLE:
+        return []
+    return [table_delta.columns.index(c) for c in decal_numbers.COLUMNS
+            if c in table_delta.columns]
+
+
+def _same_but(there: tuple, row: tuple, skip: list[int]) -> bool:
+    return len(there) == len(row) and all(
+        a == b for index, (a, b) in enumerate(zip(there, row)) if index not in skip
+    )
 
 
 def _explained(

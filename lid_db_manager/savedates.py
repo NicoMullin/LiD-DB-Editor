@@ -56,6 +56,7 @@ LABELS = {
     "soul.vip.last_use_day": "Express Pass last used",
     "soul.mail[].created": "Mail received",
     "soul.present[].created": "Reward Box items received",
+    "soul.present.presents[].created": "Reward Box items received",   # 1.95: present became {presents, new_arrivals, sorted}
     "soul.skl.psskl[].updated": "Decals got",
     "soul.deathbox[].created": "Death Boxes made",
     "soul.deathbox[].opentime": "Death Boxes open at",

@@ -43,6 +43,27 @@ compares it with a clean copy of the same game build, says which mods it can
 already see in there, and offers to take them over. The moment you pick a
 database it also keeps a permanent `masters.db.original` copy.
 
+### What's new in Beta V0.14.2
+
+**Two decal packs on the same numbers are sorted out for you.** Every decal has
+a number, its place in the game's decal list, and the game only shows one decal
+per number. An earlier version of Kaos' Decals and the Crossover pack both
+started at 330, so some decals came out wrong. Kaos' Decals has since changed its
+numbers, but any two packs can still do this. When two ticked mods share decal numbers, the mod list
+now shows a yellow dot saying which numbers and where the later decals will go.
+Saving then moves them to the next free numbers.
+Only the number changes. Saves keep decals by name, so nothing you own is
+touched. It is the new **Fix decal numbers** box at the bottom of the window, on
+by default.
+
+**New in Get mods: Freezer Army.** Send a frozen fighter on an expedition to any
+floor you have found, Tengoku and the four NEO routes too. It fights that floor's
+own Haters every hour and brings back that floor's spoils.
+
+**Better Dustin5 0.1.5 is in Get mods too.** It fixes a crash when Store All sent
+more than your Storage Box had room for, names each item in the Rewards Box, and
+can charge Death Metals for a send if you have the Death Metals mod.
+
 ### What's new in Beta V0.14.1
 
 **Works with game 1.95.** The game update of 14 December changed BrgGame.upk

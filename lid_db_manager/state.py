@@ -100,6 +100,14 @@ class Settings:
     # the log and said in the status bar, never done quietly, and the box
     # unticks it for anyone who would rather be asked each time.
     auto_switch_file_check_off: bool = True
+    # Give a decal a free number when it shares one with another decal - two
+    # decal packs starting at the same list number, as Kaos' Decals and the
+    # Crossover pack did. On at the user's request (2026-12-17). It only ever
+    # happens as part of a save the player starts, only to decals a mod put on
+    # a shared number, the mod list says beforehand what will move, and the
+    # log lists every move. A decal's number is only its place in the list:
+    # saves keep decals by id, so nobody's decals are touched.
+    fix_decal_numbers: bool = True
     # How the mod list is sorted. Remembered because somebody who prefers to
     # read the list by name wants that every time. The search box and the
     # category and tag filters are deliberately NOT remembered: a filter left on
@@ -136,6 +144,7 @@ class Settings:
                     "auto_switch_file_check_off", defaults.auto_switch_file_check_off
                 )
             ),
+            fix_decal_numbers=bool(data.get("fix_decal_numbers", defaults.fix_decal_numbers)),
             mod_sort=_a_sort(data.get("mod_sort"), defaults.mod_sort),
             text_scale=clamp_scale(
                 data.get("text_scale", defaults.text_scale)

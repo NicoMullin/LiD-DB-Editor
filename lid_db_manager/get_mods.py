@@ -154,7 +154,7 @@ CATALOG: tuple[Offer, ...] = (
     Offer("betterdustin5", "Better Dustin5", "LiD-Better-Dustin5",
           "Dustin5 made easier: every Dustin5 free with no 5-item limit, no waiting at it, and in "
           "the Rewards Box Triangle sends a present to the Storage Box, L1 sends everything there "
-          "and R1 takes everything.",
+          "and R1 takes everything. Paid sends can cost Death Metals.",
           mods=("Better Dustin5",), plugin="lid-betterdustin5.dll"),
     Offer("route", "Route Guide", "LiD-Route-Guide",
           "Pick where you want to go on the game's tower map (F10) and it leads you there: which "
@@ -165,6 +165,10 @@ CATALOG: tuple[Offer, ...] = (
           "Choose the Tower of Barbs layout every day uses - the Four Forcemen floors every day, or any "
           "other - and change it in the game with F7.",
           mods=("Tower Layout",), plugin="lid-towerlayout.dll"),
+    Offer("freezerarmy", "Freezer Army", "LiD-Freezer-Army",
+          "Freezer Expeditions you can aim: send a frozen fighter to any floor you have found, Tengoku "
+          "and the NEO routes too, against that floor's own Haters, and see what every hour brought back.",
+          mods=("Freezer Army",), plugin="lid-freezerarmy.dll"),
 )
 
 

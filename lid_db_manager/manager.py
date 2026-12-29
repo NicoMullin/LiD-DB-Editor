@@ -24,6 +24,7 @@ from . import browse
 from . import backup as backup_module
 from . import db_record
 from . import dbdiff
+from . import decal_numbers
 from . import exe_check_off
 from . import validator
 from . import vanilla_capture
@@ -41,7 +42,7 @@ from . import savelibrary
 from . import savelink
 from . import savesummary
 from . import snapshot as snapshot_module
-from .conflict import ConflictReport, analyze
+from .conflict import KIND_DECAL_NUMBER, WARNING, Conflict, ConflictReport, analyze
 from .errors import ModManagerError
 from .mod import Mod
 from .mod_loader import ModLoadError, ScanResult, load_mod_folder, scan_mods
@@ -193,6 +194,10 @@ class Manager:
         self.last_validation: ValidationReport | None = None
         self._conflict_cache: tuple | None = None
         self._delta_cache: dict[str, tuple] = {}
+        # decal_numbers: the clean database's decal numbers, by that file's
+        # size and time; and which mods could write decal numbers at all.
+        self._decal_vanilla: tuple | None = None
+        self._decal_writers: dict[str, tuple] = {}
         # Merged and renamed shipped mods: move the old folders aside before
         # the scan, then point the saved state at their replacements.
         migrations.retire_shipped_folders(self.paths.mods_dir, self.log)
@@ -898,7 +903,9 @@ class Manager:
         the enabled list or the database itself changes.
         """
         enabled = self.enabled_mods()
-        key = (tuple(mod.id for mod in enabled), self._db_fingerprint())
+        key = (tuple(mod.id for mod in enabled), self._db_fingerprint(),
+               tuple(sorted((mod.id, tuple(sorted(mod.values.items()))) for mod in enabled)),
+               self.state.settings.fix_decal_numbers)
         if self._conflict_cache is not None and self._conflict_cache[0] == key:
             return self._conflict_cache[1]
 
@@ -914,8 +921,94 @@ class Manager:
         finally:
             if con is not None:
                 con.close()
+        report.conflicts.extend(self._decal_number_conflicts(enabled))
         self._conflict_cache = (key, report)
         return report
+
+    # -- decal numbers -----------------------------------------------------
+
+    def decal_vanilla(self) -> "decal_numbers.Vanilla | None":
+        """The clean database's decal numbers (decal_numbers), or None."""
+        vanilla = self.vanilla_path
+        if vanilla is None or not vanilla.is_file():
+            return None
+        stat = vanilla.stat()
+        stamp = (str(vanilla), stat.st_size, stat.st_mtime_ns)
+        if self._decal_vanilla is None or self._decal_vanilla[0] != stamp:
+            try:
+                self._decal_vanilla = (stamp, decal_numbers.read_vanilla(vanilla))
+            except sqlite3.Error as exc:
+                self.log.warn(f"could not read the clean database's decal numbers ({exc})")
+                return None
+        return self._decal_vanilla[1]
+
+    def _writes_decal_numbers(self, mod: Mod) -> bool:
+        """Could this mod give a decal a number? Cheap, so the costly part -
+        measuring the mod against the clean database - only runs for the few
+        mods that might: ones writing master_skill whose files name a decal
+        number column or add rows to it."""
+        if decal_numbers.TABLE not in mod.tables():
+            return False
+        files = [f for f in mod.folder.rglob("*")
+                 if f.is_file() and f.suffix.lower() in (".sql", ".json")]
+        stamp = tuple((str(f), f.stat().st_mtime_ns) for f in files)
+        cached = self._decal_writers.get(mod.id)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
+        found = False
+        for path in files:
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore").lower()
+            except OSError:
+                continue
+            if "no_steam" in text or ("insert" in text and decal_numbers.TABLE in text):
+                found = True
+                break
+        self._decal_writers[mod.id] = (stamp, found)
+        return found
+
+    def decal_clashes(self, mods: list[Mod] | None = None) -> list["decal_numbers.Clash"]:
+        """Decals of the ticked mods that share a decal number, and where a
+        save would move them."""
+        mods = self.enabled_mods() if mods is None else mods
+        writers = [mod for mod in mods if self._writes_decal_numbers(mod)]
+        if not writers:
+            return []
+        vanilla = self.decal_vanilla()
+        if vanilla is None:
+            return []
+        try:
+            return decal_numbers.plan(writers, self.mod_delta, vanilla)
+        except Exception as exc:  # a note for the mod list - never let it break the list
+            self.log.warn(f"could not check decal numbers ({exc})")
+            return []
+
+    def _decal_number_conflicts(self, mods: list[Mod]) -> list[Conflict]:
+        names = {mod.id: mod.name for mod in mods}
+        fixing = self.state.settings.fix_decal_numbers
+        out = []
+        for clash in self.decal_clashes(mods):
+            mover = names.get(clash.mover, clash.mover)
+            count = len(clash.moves)
+            decals = "decal" if count == 1 else "decals"
+            label = decal_numbers.LABELS[clash.column]
+            plural = "" if count == 1 else "s"
+            if clash.keeper:
+                keeper = names.get(clash.keeper, clash.keeper)
+                text = f"{mover} and {keeper} both use {label}{plural} {clash.numbers()}"
+            else:
+                text = (f"{mover} gives {count} {decals} {label}{plural} the game's own decals "
+                        f"already use ({clash.numbers()})")
+            if fixing:
+                which = "the decal" if count == 1 else f"the {count} decals"
+                text += (f" - when you save, {which} from {mover} "
+                         f"{'moves' if count == 1 else 'move'} to {clash.targets()}")
+            else:
+                text += (" - the game only shows one decal per number. Tick "
+                         "\"Fix decal numbers\" to have them moved when you save")
+            out.append(Conflict(KIND_DECAL_NUMBER, clash.keeper or clash.mover, clash.mover,
+                                text, WARNING))
+        return out
 
     def _db_fingerprint(self) -> tuple:
         """Cheap stand-in for "has the database changed": path, size, mtime."""
@@ -1064,6 +1157,8 @@ class Manager:
             record=True,
             progress=applying,
             game_root=self.asset_game_root,
+            decal_vanilla=(self.decal_vanilla()
+                           if self.state.settings.fix_decal_numbers else None),
         )
         self.last_apply = report
         self.last_validation = report.validation
