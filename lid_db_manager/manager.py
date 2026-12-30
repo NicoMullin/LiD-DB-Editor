@@ -16,6 +16,7 @@ from pathlib import Path
 
 import shutil
 import sqlite3
+import threading
 
 from . import __version__
 from . import adopt
@@ -47,7 +48,7 @@ from .errors import ModManagerError
 from .mod import Mod
 from .mod_loader import ModLoadError, ScanResult, load_mod_folder, scan_mods
 from .paths import AppPaths
-from .patch import DiffPreview
+from .patch import DiffPreview, RawSqlPatch
 from .progress import Progress, ensure as ensure_progress
 from .runner import (
     ApplyReport,
@@ -72,6 +73,8 @@ MOD_FAILED = "failed"  # red
 MOD_DISABLED = "disabled"
 
 DELTAS_KEPT_PER_MOD = 6
+# Scripts past this many bytes are read before they are asked for (scan_ahead).
+SCAN_AHEAD_SIZE = 1_000_000
 
 
 @dataclass
@@ -787,6 +790,39 @@ class Manager:
     def configured_mod(self, mod_id: str) -> Mod | None:
         mod = self.scan.get(mod_id)
         return self.configured(mod) if mod is not None else None
+
+    def scan_ahead(self, mod_id: str) -> "threading.Thread | None":
+        """Read a mod's big scripts in the background, before they are needed.
+
+        A setting can switch in a script of tens of megabytes, and the first
+        look at one takes seconds - better spent while the player is still
+        reading the settings than when they pick one. Small scripts are not
+        worth a thread.
+        """
+        mod = self.scan.get(mod_id)
+        if mod is None or not mod.settings:
+            return None
+        big = []
+        for patch in mod.every_part(self.state.mod_settings.get(mod_id)):
+            path = getattr(patch, "path", None)
+            try:
+                if isinstance(patch, RawSqlPatch) and path and path.stat().st_size > SCAN_AHEAD_SIZE:
+                    big.append(patch)
+            except OSError:
+                continue
+        if not big:
+            return None
+
+        def scan() -> None:
+            for patch in big:
+                try:
+                    patch.tables()
+                except Exception:  # whoever needs it next meets it, and says so
+                    continue
+
+        thread = threading.Thread(target=scan, name="scan-ahead", daemon=True)
+        thread.start()
+        return thread
 
     def set_mod_setting(self, mod_id: str, setting_id: str, value) -> int | float:
         """Choose one of a mod's values. Raises ValueError with a readable reason.

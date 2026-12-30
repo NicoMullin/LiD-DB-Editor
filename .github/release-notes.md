@@ -43,6 +43,15 @@ compares it with a clean copy of the same game build, says which mods it can
 already see in there, and offers to take them over. The moment you pick a
 database it also keeps a permanent `masters.db.original` copy.
 
+### What's new in Beta V0.14.3
+
+**Changing a mod's settings no longer freezes the window.** With a big mod like
+Tengoku Enjoyer ticked, every change could lock the manager up for a second, and
+sometimes for more than ten. A click now registers at once, and the mod list on
+the left catches up just after you stop clicking. The manager also opens faster
+with a mod like that ticked. Thanks to Fed for reporting it, and to ZeroUnder0ne
+for finding the cause and sending the first fix.
+
 ### What's new in Beta V0.14.2
 
 **Two decal packs on the same numbers are sorted out for you.** Every decal has

@@ -67,6 +67,8 @@ from .saves_tab import SavesTab
 from .theme import apply_theme, colors
 from .workers import TaskThread, WatchThread
 
+# How long after the last value chosen the mod list catches up.
+SETTINGS_SETTLE_MS = 700
 ORDER_HINT = "Load order: top applies first, bottom wins"
 # A permanent invite: it never expires and has no use limit.
 DISCORD_INVITE = "https://discord.gg/8WknbpHvFq"
@@ -105,6 +107,13 @@ class MainWindow(QMainWindow):
         self._sync_watcher()
         if manager.state.settings.watchdog_enabled:
             self.watch.start()
+
+        # What follows a chosen value, once the clicking stops. Parented to the
+        # window for the reason given at _first_run below.
+        self._settings_settle = QTimer(self)
+        self._settings_settle.setSingleShot(True)
+        self._settings_settle.setInterval(SETTINGS_SETTLE_MS)
+        self._settings_settle.timeout.connect(self._after_settings_changed)
 
         self.refresh(rescan=False)
         # The game starting and closing, however it was started: when it
@@ -519,6 +528,7 @@ class MainWindow(QMainWindow):
     # -- refresh -----------------------------------------------------------
 
     def refresh(self, *, rescan: bool = False) -> None:
+        self._settings_settle.stop()  # this does all it would have done
         if rescan:
             self.manager.rescan()
         self._sync_watcher()
@@ -681,6 +691,7 @@ class MainWindow(QMainWindow):
 
     def _on_mod_selected(self, mod_id: str) -> None:
         self.diff_view.show_mod(mod_id)
+        self.manager.scan_ahead(mod_id)
 
     def _on_setting_changed(self, mod_id: str, setting_id: str, value) -> None:
         """A value was chosen in a mod's row. Takes effect on the next save."""
@@ -691,9 +702,11 @@ class MainWindow(QMainWindow):
             self.mod_list.refresh()
             return
         self.unsaved = True
-        self.mod_list.refresh()
-        self.diff_view.refresh()
-        self._refresh_header()
+        # The boxes follow at once. The list and its conflict check take most
+        # of a second on a long list, so they wait until the clicking stops
+        # rather than holding up the next click.
+        self.diff_view.refresh_configuration()
+        self._settings_settle.start()
         mod = self.manager.configured_mod(mod_id)
         setting = mod.setting(setting_id) if mod is not None else None
         if mod is None or setting is None:
@@ -705,6 +718,16 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"{mod.name}: {setting.label} is now {setting.display(number)}{tail}", 12000
         )
+
+    def _after_settings_changed(self) -> None:
+        if self.task is not None and self.task.isRunning():
+            return  # what is running refreshes everything when it finishes
+        message = self.statusBar().currentMessage()
+        self.mod_list.refresh()
+        self.diff_view.refresh()
+        self._refresh_header()
+        if message:
+            self.statusBar().showMessage(message, 12000)  # the header clears it
 
     def _open_configuration(self, mod_id: str) -> None:
         """Show a mod's Configuration tab, ready to type in."""

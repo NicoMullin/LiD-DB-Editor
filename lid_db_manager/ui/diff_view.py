@@ -108,6 +108,11 @@ class DiffView(QWidget):
 
     # -- configuration -----------------------------------------------------
 
+    def refresh_configuration(self) -> None:
+        """Only the value boxes: what has to follow a click at once."""
+        if self.mod_id:
+            self._build_configuration(self.manager.configured_mod(self.mod_id))
+
     def _editing(self) -> bool:
         return any(editor.has_focus() for editor in self._editors.values())
 

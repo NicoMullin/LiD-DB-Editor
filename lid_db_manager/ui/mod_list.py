@@ -261,6 +261,7 @@ class ModListWidget(QTreeWidget):
             status_of=lambda mod: self.manager.mod_status(mod.id),
         )
         self.shown_count = len(showing)
+        details: list[QTreeWidgetItem] = []
         for mod in showing:
             status = self.manager.mod_status(mod.id)
             order = self.manager.state.order_of(mod.id)
@@ -334,7 +335,7 @@ class ModListWidget(QTreeWidget):
             item.setToolTip(0, "\n".join(tooltip))
 
             detail = QTreeWidgetItem(item)
-            detail.setFirstColumnSpanned(True)
+            details.append(detail)
             detail.setFlags(Qt.ItemFlag.ItemIsEnabled)
             detail.setData(0, MOD_ID_ROLE, mod.id)
             detail.setText(0, self._detail_text(mod, status, conflicts, validation))
@@ -347,6 +348,11 @@ class ModListWidget(QTreeWidget):
             # open itself, which on a long list meant half of it was open; the
             # dot says there is something to read instead.
             item.setExpanded(mod.id in self._expanded)
+
+        # Once every row is in: each of these makes the list lay itself out if
+        # a row was added since the last one, so in the loop it was once a mod.
+        for detail in details:
+            detail.setFirstColumnSpanned(True)
 
         for failure in self.manager.scan.failures:
             item = QTreeWidgetItem(self)

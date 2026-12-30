@@ -25,6 +25,7 @@ import re
 import sqlite3
 import sys
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 DIRNAME = "LiD Vanilla DB"
@@ -84,6 +85,13 @@ def database_version(path: Path) -> str:
     return title
 
 
+@lru_cache(maxsize=64)
+def _version_of(path: str, mtime_ns: int, size: int) -> str:
+    """database_version, remembered until the file changes: the clean copies
+    are looked up several times on every refresh of the mod list."""
+    return database_version(Path(path))
+
+
 def _bundled_dir() -> Path | None:
     """Where a frozen build keeps the copies that ship with it."""
     bundled = getattr(sys, "_MEIPASS", None)
@@ -127,7 +135,8 @@ def builds(root: Path | None = None) -> list[VanillaBuild]:
             database = child / DB_NAME
             if not database.is_file():
                 continue
-            version = database_version(database)
+            stat = database.stat()
+            version = _version_of(str(database), stat.st_mtime_ns, stat.st_size)
             key = version or f"label:{child.name}"
             if key in claimed:
                 continue

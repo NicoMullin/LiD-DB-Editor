@@ -565,6 +565,9 @@ class ModConfigurationTabTests(unittest.TestCase):
         editor.spin.editingFinished.emit()
         self._settle()
         self.assertEqual(self.manager.state.mod_settings, {"cheap-skills": {"multiplier": 7}})
+        # The list follows once the choosing stops; do not wait for the timer.
+        self.assertTrue(self.window._settings_settle.isActive())
+        self.window._after_settings_changed()
         self.assertIn("x7", self._row("cheap-skills").text(1))
 
     def test_default_puts_it_back(self) -> None:

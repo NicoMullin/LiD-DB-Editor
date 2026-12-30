@@ -15,17 +15,20 @@ step (see asset_runner) once the database transaction has committed.
 
 from __future__ import annotations
 
+import os
 import re
 import struct
 import sqlite3
+import threading
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from . import exe_check_off, exe_checksums, vetted
 from .asset_runner import forbidden_target_reason
 from .errors import ApplyError, ModLoadError, ValidationError
-from .settings import render_text
+from .settings import PLACEHOLDER, render_text
 from .sqlutil import (
     bare_insert,
     column_names,
@@ -43,6 +46,7 @@ from .sqlutil import (
     split_statements,
     table_exists,
     tables_created_by,
+    tables_in_script,
     tables_written_by,
 )
 
@@ -610,7 +614,52 @@ class TextReplacePatch(Patch):
         return PatchResult(rows_changed=changed, warnings=warnings)
 
 
+# Parsed scripts, shared between the copies of a mod: one with non-default
+# settings is rebuilt on every call, and each copy would start from nothing.
+# Kept by size, not by count: a mod list easily has more scripts than any small
+# count, and the one 28 MB script is the last that should make room for them.
+# Each entry is (length of the script, the parse), least recently used first.
 _SHARED_PARSE_CACHE: dict = {}
+_SHARED_PARSE_LIMIT = 200_000_000  # characters of SQL
+_SHARED_PARSE_LOCK = threading.Lock()  # a save parses on its own thread
+
+
+# One lock per script being scanned, so that a scan running ahead in the
+# background (Manager.scan_ahead) is waited for rather than done twice.
+_SCANNING: dict = {}
+
+
+def _scan_lock(key: object) -> "threading.Lock":
+    with _SHARED_PARSE_LOCK:
+        return _SCANNING.setdefault(key, threading.Lock())
+
+
+def _shared_parse(key: object) -> tuple | None:
+    with _SHARED_PARSE_LOCK:
+        found = _SHARED_PARSE_CACHE.pop(key, None)
+        if found is None:
+            return None
+        _SHARED_PARSE_CACHE[key] = found  # back in as the newest
+        return found[1]
+
+
+def _share_parse(key: object, size: int, parsed: tuple) -> None:
+    with _SHARED_PARSE_LOCK:
+        _SHARED_PARSE_CACHE.pop(key, None)
+        _SHARED_PARSE_CACHE[key] = (size, parsed)
+        total = sum(entry[0] for entry in _SHARED_PARSE_CACHE.values())
+        while total > _SHARED_PARSE_LIMIT and len(_SHARED_PARSE_CACHE) > 1:
+            total -= _SHARED_PARSE_CACHE.pop(next(iter(_SHARED_PARSE_CACHE)))[0]
+
+
+@lru_cache(maxsize=256)
+def _settings_used(path: str, mtime_ns: int, size: int) -> frozenset[str]:
+    """The settings a .sql file has placeholders for.
+
+    The stamp is only there so an edited file is read again.
+    """
+    text = Path(path).read_text(encoding="utf-8-sig")
+    return frozenset(match.group(1) for match in PLACEHOLDER.finditer(text))
 
 
 class RawSqlPatch(Patch):
@@ -620,7 +669,7 @@ class RawSqlPatch(Patch):
 
     # Set on the class so the file-backed subclass, which skips this one's
     # __init__, starts with a cache too. See _parsed().
-    _parsed_cache: tuple[object, list[str], list[str], set[str], set[str]] | None = None
+    _parsed_cache: tuple[object, list[str], list[str], set[str], set[str], dict] | None = None
 
     def __init__(self, data: dict, mod_dir: Path, index: int):
         super().__init__(data, mod_dir, index)
@@ -644,34 +693,38 @@ class RawSqlPatch(Patch):
         """What tells a stale parse from a good one. The SQL itself, here."""
         return self.sql_text()
 
-    def _parsed(self) -> tuple[object, list[str], list[str], set[str], set[str]]:
+    def _parsed(self) -> tuple[object, list[str], list[str], set[str], set[str], dict]:
         """Split and scan the script once, and keep it while the text is the same.
 
         One pass through the mod list asks a patch for its statements, its
         tables and the tables it creates several times over, and for a 24 MB
         dump of whole tables each of those is seconds of work on identical
         text. _cache_key() is what says the text has changed since last time.
+        The dict at the end is for answers worked out from the statements later.
         """
         key = self._cache_key()
         cache = self._parsed_cache
-        if (cache is None or cache[0] != key) and key is not None:
-            cache = _SHARED_PARSE_CACHE.get((type(self).__name__, key))
         if cache is None or cache[0] != key:
-            text = self.sql_text()
-            statements = split_statements(text)
-            cache = (
-                key,
-                [s for s in statements if not is_transaction_control(s)],
-                [s for s in statements if is_transaction_control(s)],
-                tables_written_by(text),
-                tables_created_by(text),
-            )
-            if key is not None:
-                _SHARED_PARSE_CACHE[(type(self).__name__, key)] = cache
-                while len(_SHARED_PARSE_CACHE) > 64:
-                    _SHARED_PARSE_CACHE.pop(next(iter(_SHARED_PARSE_CACHE)))
+            if key is None:
+                cache = self._scan(key)[1]
+            else:
+                shared = (type(self).__name__, key)
+                with _scan_lock(shared):
+                    cache = _shared_parse(shared)
+                    if cache is None:
+                        size, cache = self._scan(key)
+                        _share_parse(shared, size, cache)
         self._parsed_cache = cache
         return cache
+
+    def _scan(self, key: object) -> tuple[int, tuple]:
+        """(length of the script, what _parsed keeps of it)."""
+        text = self.sql_text()
+        run: list[str] = []
+        control: list[str] = []
+        for statement in split_statements(text):
+            (control if is_transaction_control(statement) else run).append(statement)
+        return len(text), (key, run, control, *tables_in_script(text), {})
 
     def statements(self) -> list[str]:
         """The statements that will actually run - transaction control removed."""
@@ -938,6 +991,13 @@ class RawSqlPatch(Patch):
         cannot name - an INSERT, a DELETE, an unreadable SET - and the whole
         patch returns None rather than an answer that is only partly true.
         """
+        worked_out = self._parsed()[5]
+        if "resolved" not in worked_out:
+            worked_out["resolved"] = self._resolve_targets()
+        found = worked_out["resolved"]
+        return None if found is None else set(found)
+
+    def _resolve_targets(self) -> set[tuple[str, str]] | None:
         found: set[tuple[str, str]] = set()
         statements = [s for s in self.statements() if _statement_gist(s).strip()]
         if not statements:
@@ -1056,17 +1116,23 @@ class RawSqlFilePatch(RawSqlPatch):
 
         A shared dump runs to tens of megabytes, and reading it back only to
         find it unchanged costs more than everything else a refresh of the mod
-        list does. The chosen values go in too: they are rendered into the text.
+        list does. The chosen values go in too, as they are rendered into the
+        text - but only those the file uses, so that changing any other setting
+        does not mean scanning the same script again.
         """
         try:
             stat = self.path.stat()
+            used = _settings_used(str(self.path), stat.st_mtime_ns, stat.st_size)
         except OSError:
             return None  # gone - sql_text() reads as empty, and says so again
         return (
             str(self.path),
             stat.st_mtime_ns,
             stat.st_size,
-            tuple(sorted(self.setting_values.items())),
+            tuple(sorted(
+                (name, value) for name, value in self.setting_values.items()
+                if name.partition(":")[0] in used  # "cost:label" belongs to "cost"
+            )),
         )
 
     def sql_text(self) -> str:
@@ -1171,10 +1237,13 @@ class AssetFilePatch(Patch):
         """
         if self.source_path.is_dir():
             out: list[tuple[Path, str]] = []
-            for found in sorted(self.source_path.rglob("*")):
-                if found.is_file():
-                    rel = found.relative_to(self.source_path).as_posix()
-                    out.append((found, f"{self.target}/{rel}"))
+            # os.walk already knows what is a file; asking again for each of a
+            # big pack's hundreds of files is felt on every refresh of the list.
+            found = [Path(folder, name) for folder, _, names in os.walk(self.source_path)
+                     for name in names]
+            skip = len(str(self.source_path)) + 1
+            for path in sorted(found):
+                out.append((path, f"{self.target}/{str(path)[skip:].replace(os.sep, '/')}"))
             return out
         if self.source_path.is_file():
             return [(self.source_path, self.target)]

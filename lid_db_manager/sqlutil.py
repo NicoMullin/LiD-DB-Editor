@@ -257,6 +257,8 @@ def count_where(con: sqlite3.Connection, table: str, where: str | None) -> int:
 
 def _blanked(text: str) -> str:
     """The same text as spaces, with its line breaks kept."""
+    if "\n" not in text:
+        return " " * len(text)
     return "".join("\n" if char == "\n" else " " for char in text)
 
 
@@ -266,6 +268,8 @@ def _blank_noise(sql: str, *, literals: bool) -> str:
     The result is the same length as the input and keeps its line breaks, so
     offsets into it still line up with the original text.
     """
+    if not literals and "--" not in sql and "/*" not in sql:
+        return sql  # no comments to blank - nearly every statement of a big dump
 
     def replace(match: re.Match[str]) -> str:
         text = match.group()
@@ -491,7 +495,16 @@ def tables_written_by(sql: str) -> set[str]:
     to snapshot before a raw-SQL patch runs and what to warn about in conflict
     detection. Over-snapshotting is safe; missing a table is not.
     """
+    return _tables_written(mask_literals(sql))
+
+
+def tables_in_script(sql: str) -> tuple[set[str], set[str]]:
+    """(tables_written_by, tables_created_by), reading the script only once."""
     text = mask_literals(sql)
+    return _tables_written(text), _tables_created(text)
+
+
+def _tables_written(text: str) -> set[str]:
     return {
         match.group("table")
         for match in _WRITE_STMT_RE.finditer(text)
@@ -572,7 +585,13 @@ def tables_created_by(sql: str) -> set[str]:
     catches a typo'd table name. A CREATE is the exception, so validation has to
     know which names to let through.
     """
-    return {match.group("table") for match in _CREATE_TABLE_RE.finditer(mask_literals(sql))}
+    return _tables_created(mask_literals(sql))
+
+
+def _tables_created(text: str) -> set[str]:
+    if "create" not in text.lower():
+        return set()  # the usual case, and far quicker than searching a big dump
+    return {match.group("table") for match in _CREATE_TABLE_RE.finditer(text)}
 
 
 def compile_only(con: sqlite3.Connection, statement: str) -> None:

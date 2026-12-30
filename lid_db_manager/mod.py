@@ -118,6 +118,11 @@ class Mod:
             return self
         return _filled_in(self, values)
 
+    def every_part(self, stored: dict | None) -> list[Patch]:
+        """All its parts with these values, the ones a "when" leaves out too."""
+        values, _problems = resolve_values(self.settings, stored)
+        return _build_patches(self.patch_data, self.folder, values, self.settings, every_part=True)
+
     # -- convenience -----------------------------------------------------
 
     @property
