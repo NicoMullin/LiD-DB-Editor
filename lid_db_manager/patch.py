@@ -610,6 +610,9 @@ class TextReplacePatch(Patch):
         return PatchResult(rows_changed=changed, warnings=warnings)
 
 
+_SHARED_PARSE_CACHE: dict = {}
+
+
 class RawSqlPatch(Patch):
     """Inline SQL. Full escape hatch - anything SQLite accepts."""
 
@@ -651,6 +654,8 @@ class RawSqlPatch(Patch):
         """
         key = self._cache_key()
         cache = self._parsed_cache
+        if (cache is None or cache[0] != key) and key is not None:
+            cache = _SHARED_PARSE_CACHE.get((type(self).__name__, key))
         if cache is None or cache[0] != key:
             text = self.sql_text()
             statements = split_statements(text)
@@ -661,7 +666,11 @@ class RawSqlPatch(Patch):
                 tables_written_by(text),
                 tables_created_by(text),
             )
-            self._parsed_cache = cache
+            if key is not None:
+                _SHARED_PARSE_CACHE[(type(self).__name__, key)] = cache
+                while len(_SHARED_PARSE_CACHE) > 64:
+                    _SHARED_PARSE_CACHE.pop(next(iter(_SHARED_PARSE_CACHE)))
+        self._parsed_cache = cache
         return cache
 
     def statements(self) -> list[str]:
